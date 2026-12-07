@@ -6,6 +6,19 @@
 打包成一个 PlayCover「用户插件」dylib。装上之后，游戏进程会在 `127.0.0.1:1717` 上提供 MaaTools v4 协议，MaaEnd（或任何同协议的客户端）
 选 `PlayCover` 控制器即可直接截图、点击。
 
+## 快速开始
+
+从github release处下载插件[MaaPlugin.dylib](https://github.com/baislsl/maa-playcover-plugin/releases)后，
+
+### 方案1 从Playcover里添加插件
+1. PlayCover终末地游戏 **设置 → 杂项 → 自定义插件 → Add…** 选中 `MaaPlugin.dylib`
+
+### 方案2 启动游戏时指定导入插件（以MaaEnd为例）
+1. MaaEnd选择 **添加任务  → 前置程序**
+2. 前置程序**程序路径**填`/usr/bin/open`，**附加参数**填`-a '明日方舟:终末地.app' --env 'DYLD_INSERT_LIBRARIES=/path_to_dylib/EndfieldControllerBlock.dylib'`，替换`path_to_dylib`为插件保存目录
+
+启动游戏后观察游戏标题栏，出现地址如`[localhost:1717]`就是安装成功了，确认端口和MaaEnd连接设置的端口保持一致。
+
 ## 为什么不再需要魔改PlayCover
 
 PlayCover 自带用户自定义插件机制（设置 → 杂项 → 自定义插件），PlayTools 会把插件 dylib `dlopen`
@@ -46,19 +59,6 @@ MaaEnd ──TCP (MaaTools v4)──► 游戏进程 (Mac Catalyst)
 - **触控**：运行时调用注入的 PlayTools `PTFakeMetaTouch`（解析一次并缓存 IMP），不复制实现。
 - **配置**：不改 PlayCover 的设置，开关全部走环境变量（`MAATOOLS_ENABLE / PORT / METAL / DEBUG`，均有默认值）；只从 PlayCover 自己的 plist 读窗口尺寸用于朝向判定。
 - **零侵入**：插件自启动（ObjC constructor），不修改游戏二进制与 PlayCover 本体。
-
-## 快速开始
-
-```sh
-cd MaaPlugin
-./build.sh          # 产物：build/MaaPlugin.dylib（universal，MACCATALYST 15.0）
-```
-
-1. PlayCover终末地游戏 **设置 → 杂项 → 自定义插件 → Add…** 选中 `MaaPlugin.dylib`；
-2. 重启游戏，标题栏出现 `[localhost:1717]`；
-3. MaaEnd 连接设置里选 `PlayCover`，地址填标题栏的地址 `localhost:1717`。
-
-也可以用 Xcode 打开 `MaaPlugin.xcodeproj` 直接构建，详见 [docs/build.md](docs/build.md)。
 
 ## 文档
 
