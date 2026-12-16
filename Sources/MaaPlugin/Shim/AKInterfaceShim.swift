@@ -43,7 +43,7 @@ final class AKInterface {
     private var pendingNative: CGSize = .zero
     private var pendingNativeSince: CFAbsoluteTime = 0
     private var lastLoggedGeometry = ""
-
+    private var gameRenderer: UIGraphicsImageRenderer?
 
     private init() {
         if #available(macCatalyst 18.2, *) {
@@ -215,6 +215,14 @@ final class AKInterface {
                 window=\(reference.width)x\(reference.height)
                 """)
         }
+        if #available(macCatalyst 27.3, *), Bundle.main.bundleIdentifier == "com.hypergryph.endfield" {
+            // Render directly at SIZE, avoiding a Retina-sized intermediate image.
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            format.preferredRange = .standard
+            gameRenderer = UIGraphicsImageRenderer(size: native, format: format)
+        }
         MaaPluginDebug.log("screen metrics: native=\(native) reference=\(reference) uiBounds=\(window.bounds.size) scale=\(scale)")
         return (native, scale)
     }
@@ -256,8 +264,6 @@ final class AKInterface {
             ?? (Bundle.main.bundleIdentifier ?? "")
     }
 
-    /// The app's `NSWindow`, resolved through the ObjC runtime because AppKit is
-    /// unavailable to Mac Catalyst code at compile time.
     // MARK: - Capture
 
     nonisolated private func cgWindowImage(_ geometry: (id: CGWindowID, frame: CGRect, content: CGRect)) -> CGImage? {
@@ -337,6 +343,23 @@ final class AKInterface {
     }
 
     func windowImage() async -> CGImage? {
+        // On macOS 27.3 both SCK and CG can successfully return only the
+        // Endfield window background. UIKit includes the game's Metal view
+        // and already excludes the macOS title bar.
+        if let renderer = gameRenderer, let window = keyWindow, !window.bounds.isEmpty {
+            let start = CFAbsoluteTimeGetCurrent()
+            var complete = false
+            let image = renderer.image { context in
+                complete = window.drawHierarchy(in: context.format.bounds, afterScreenUpdates: false)
+            }
+            if complete, let frame = image.cgImage {
+                MaaPluginDebug.log(String(format: "capture: UIKit %.0f ms -> %dx%d",
+                                          (CFAbsoluteTimeGetCurrent() - start) * 1000,
+                                          frame.width, frame.height))
+                return frame
+            }
+            MaaPluginDebug.log("capture: incomplete UIKit snapshot, trying window capture")
+        }
         guard let geometry = geometry() else { return nil }
 
         if #available(macCatalyst 18.2, *), sckAvailable {

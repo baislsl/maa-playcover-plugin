@@ -56,15 +56,19 @@ Sources/MaaPlugin/
 
 `windowImage()` 的取图顺序：
 
-1. **ScreenCaptureKit**（macOS 15.2 / Catalyst 18.2 及以上）
+1. **UIKit**（仅 Catalyst 27.3 及以上的 `com.hypergryph.endfield`）
+   - 实测 macOS 27.3 上，SCK 和 CG 都可能返回尺寸正确、只有窗口底色的图片，因此优先从游戏视图取图；
+   - 尺寸稳定后按 `SIZE` 创建并复用 `UIGraphicsImageRenderer`。每帧在主线程用当前
+     `UIWindow.drawHierarchy` 绘制内容，不含 macOS 标题栏。绘制不完整时继续尝试窗口截图。
+2. **ScreenCaptureKit**（macOS 15.2 / Catalyst 18.2 及以上）
    - 缓存 `SCShareableContent` 5 秒，避免每帧枚举；
    - `SCContentFilter(desktopIndependentWindow:)` + `sourceRect`（窗口内容，裁掉标题栏）；
    - 输出尺寸 = 内容原生像素（`content × pointPixelScale`）。**不能让 SCK 输出更大的尺寸**：
      它不会放大内容，而是把画面钉在左上、其余留黑。
-2. **CGWindowListCreateImage**：系统低于 18.2（`sckAvailable == false`）或 SCK 抛错时兜底，
+3. **CGWindowListCreateImage**：系统低于 18.2（`sckAvailable == false`）或 SCK 抛错时兜底，
    在后台线程执行。
 
-窗口几何（窗口 id、frame、内容区）每帧重新解析，窗口移动/重建无需额外处理。
+SCK 和 CG 路径每帧重新解析窗口 id、frame 和内容区，窗口移动/重建无需额外处理。
 
 ### 尺寸与朝向
 

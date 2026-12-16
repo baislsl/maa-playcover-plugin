@@ -32,6 +32,7 @@ launchctl unsetenv MAATOOLS_DEBUG     # 用完关掉
 | `screen metrics: native=… reference=… uiBounds=… scale=…` | **最终锁定的 SIZE 与触控比例** |
 | `screen metrics: swapping …` / `overriding …` | 朝向被校正过（正常；缺失才说明设置与实际一致） |
 | `geometry: id=… frame=… uiBounds=… content=…` | 窗口几何变化（窗口移动/重建时出现） |
+| `capture: UIKit … ms -> 1280x720` | 直接截取游戏视图，输出尺寸与 `SIZE` 一致 |
 | `capture: window=… content=… titleBar=…` | 截图区域与标题栏高度 |
 | `capture: SCK 15 ms -> 2660x1662` | 单帧抓图耗时与尺寸 |
 | `capture: CG …` | 走了 CGWindowList 兜底（系统低于 18.2 或 SCK 失败） |
@@ -72,6 +73,10 @@ launchctl unsetenv MAATOOLS_DEBUG     # 用完关掉
 插件侧每次请求都在 8–35 ms 内返回。
 
 ### 触摸无效
+
+先看 MaaEnd 的预览或失败截图。如果游戏窗口正常，预览却整张灰白，识别可能一直失败，客户端也就不会发送点击。
+macOS 27.3 上的国服终末地已改用 UIKit 截图。替换插件后需完全退出游戏，再按原方式启动并重新连接。
+开启调试时，确认日志中有 `capture: UIKit`。若出现 `incomplete UIKit snapshot`，说明已退回窗口截图。
 
 启动日志应出现 `touch: PTFakeMetaTouch found in PlayTools`。没有则说明 PlayTools 未注入该游戏
 （插件不复制该实现，依赖 PlayTools 提供）。

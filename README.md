@@ -37,7 +37,7 @@ MaaEnd ──TCP (MaaTools v4)──► 游戏进程 (Mac Catalyst)
                                │    └─ dlopen Frameworks/UserPlugins/MaaPlugin.dylib
                                │         ├─ Core/   协议服务端（上游原样）
                                │         ├─ Shim/   适配层
-                               │         └─ 系统 API: SCK / CGWindowList / PTFakeMetaTouch
+                               │         └─ 截图与触控: UIKit / SCK / CGWindowList / PTFakeMetaTouch
                                │
                                └─ 本插件不修改游戏二进制与 PlayCover 本体
 ```
@@ -52,8 +52,8 @@ MaaEnd ──TCP (MaaTools v4)──► 游戏进程 (Mac Catalyst)
 
 - **协议原样复用**：4 个文件与上游逐字节一致，`MaaTools.swift` 仅一处补丁（见
   [docs/upstream-diff.md](docs/upstream-diff.md)）。
-- **截图**：ScreenCaptureKit 窗口滤镜；按窗口内容裁剪标题栏、按内容原生像素取图，系统低于 18.2 时
-  退回 `CGWindowListCreateImage`。
+- **截图**：macOS 27.3 及以上的国服终末地优先用 UIKit 截取游戏视图，解决窗口截图只返回底色的问题。
+  其他情况使用 ScreenCaptureKit 裁掉标题栏，必要时退回 `CGWindowListCreateImage`。
 - **尺寸与朝向**：以 PlayCover 配置的窗口尺寸 + 游戏自身 `uiBounds` 对齐 `nativeBounds`，解决
   `inverseScreenValues` 导致的宽高翻转。
 - **触控**：运行时调用注入的 PlayTools `PTFakeMetaTouch`（解析一次并缓存 IMP），不复制实现。
