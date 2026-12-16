@@ -34,14 +34,14 @@ server → client : 4 字节 "OKAY"
 | `BNDL` | 请求 | 空 | `u32 长度` + UTF-8 bundle id |
 | `RECT` | 请求 | 空 | 8 × `u16`：窗口 frame(x,y,w,h) + 内容区(x,y,w,h) |
 | `SCRN` | 请求 | 空 | `u32 长度` + RGBA8888 像素（`width*height*4`） |
-| `BGR\x01` | 请求 | 空 | `u32 w` + `u32 h` + `u32 长度` + RGB888 |
+| `BGR\x01` | 请求 | 空 | `u32 w` + `u32 h` + `u32 长度` + BGR888 |
 | `MTL\0` | 请求 | 空 | 同上，数据来自 Metal drawable |
 | `TUCH` | 请求 | `phase(1)` + `x(u16 BE)` + `y(u16 BE)` + `contact(1)` | 无 |
 | `TERM` | 请求 | 空 | 无，随后进程退出 |
 
 说明：
 
-- `SCRN` 的像素尺寸**永远等于** `SIZE` 回报的尺寸；服务端会把抓到的画面缩放到该缓冲区。
+- `SCRN` 的像素尺寸**永远等于** `SIZE` 回报的尺寸；国服终末地开启 Metal 后优先读同尺寸的 drawable，失败时仍由窗口截图缩放到该尺寸。
 - `TUCH` 的 `phase`：`0` = began，`1` = moved，`3` = ended；坐标除以
   `scale = SIZE.width / UIWindow.bounds.width` 得到 UIKit 点坐标，再交给 `PTFakeMetaTouch`。
   `contact` 是手指编号，支持多指。

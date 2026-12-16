@@ -196,7 +196,42 @@ private let MAA_TOOLS_VERSION = 4
         try await connection.send(content: data.count.u32Bytes + data)
     }
 
+    // MaaEnd requests SCRN, which uses four channels instead of MTL's three.
+    // Keep the negotiated SIZE and RGBA layout even with a BGRA drawable.
+    private func metalScreenshot() async -> Data? {
+        do {
+            let start = CFAbsoluteTimeGetCurrent()
+            let frame = try await ArknightsMetalCapture.shared.capture()
+            guard frame.width == width, frame.height == height else {
+                MaaPluginDebug.log("capture: unexpected drawable size \(frame.width)x\(frame.height)")
+                return nil
+            }
+            var data = Data(count: width * height * 4)
+            let result = data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+                withExtendedLifetime(frame) {
+                    var src = vImage_Buffer(data: frame.buffer.contents(), height: UInt(height),
+                                            width: UInt(width), rowBytes: 4 * width)
+                    var dst = vImage_Buffer(data: bytes.baseAddress, height: UInt(height),
+                                            width: UInt(width), rowBytes: 4 * width)
+                    return vImagePermuteChannels_ARGB8888(&src, &dst, [2, 1, 0, 3], vImage_Flags(kvImageNoFlags))
+                }
+            }
+            guard result == kvImageNoError else { return nil }
+            MaaPluginDebug.log(String(format: "capture: Metal %.1f ms -> %dx%d",
+                                      (CFAbsoluteTimeGetCurrent() - start) * 1000, width, height))
+            return data
+        } catch {
+            MaaPluginDebug.log("capture: Metal failed \(error)")
+            return nil
+        }
+    }
+
     private func screenshot() async -> Data? {
+        if Bundle.main.bundleIdentifier == "com.hypergryph.endfield",
+           ArknightsMetalCapture.installation == true {
+            if let data = await metalScreenshot() { return data }
+            MaaPluginDebug.log("capture: falling back to window capture")
+        }
         guard let image = await AKInterface.shared?.windowImage() else {
             logger.error("Failed to fetch CGImage")
             return nil
@@ -335,7 +370,9 @@ private let MAA_TOOLS_VERSION = 4
                                 height: src.height, width: src.width,
                                 rowBytes: 3 * Int(src.width))
 
-        vImageConvert_RGBA8888toRGB888(&src, &dst, vImage_Flags(kvImageNoFlags))
+        withExtendedLifetime(frame) {
+            _ = vImageConvert_RGBA8888toRGB888(&src, &dst, vImage_Flags(kvImageNoFlags))
+        }
 
         let header = frame.width.u32Bytes + frame.height.u32Bytes + length.u32Bytes
         let data = Data(bytesNoCopy: buffer, count: length, deallocator: .none)

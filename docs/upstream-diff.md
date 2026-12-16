@@ -5,19 +5,19 @@ commit `6497f81`（"fix: Avoid ScreenCaptureKit before iOS 18.2"）。
 
 ## 复用情况
 
-| 文件 | sha256 前缀 | 状态 |
+| 文件 | 未修改文件的 sha256 前缀 | 状态 |
 | --- | --- | --- |
-| `Core/MaaTools.swift` | `bbb0b478a6e929c1`（本仓库） | **一处补丁**，见下 |
-| `Core/MetalCapture.swift` | `71ed3bdc81324f7c` | 与上游逐字节一致 |
-| `Core/ArknightsMetalCapture.swift` | `47df920862eb445f` | 与上游逐字节一致 |
+| `Core/MaaTools.swift` | — | 窗口尺寸与可选的 Metal 截图 |
+| `Core/MetalCapture.swift` | — | 限制等待时间，处理超时和迟到的 GPU 回调 |
+| `Core/ArknightsMetalCapture.swift` | — | 增加国服终末地，接入有超时的请求对象 |
 | `Core/MetalCaptureHook.h` | `f5abb82894367d93` | 与上游逐字节一致 |
-| `Core/MetalCaptureHook.m` | `90e643c8bdcbc79c` | 与上游逐字节一致 |
+| `Core/MetalCaptureHook.m` | — | 终末地额外处理 `presentAfterMinimumDuration:` |
 
 可以用 `shasum -a 256` 对照上游仓库确认。
 
 ## `MaaTools.swift` 的补丁
 
-只改 `setupWindow()`：协议尺寸完全交给插件 shim 决定。
+`setupWindow()` 将协议尺寸交给插件 shim 决定。
 
 ```swift
 private func setupWindow() {
@@ -45,10 +45,11 @@ private func setupWindow() {
 shim（见 [architecture.md](architecture.md#尺寸与朝向)），并且**去掉了兜底**：未稳定时保持
 `width/height = 0`，让 `initialize()` 的等待循环下一秒重试。
 
+实验分支还为终末地的 `SCRN` 增加可选的 Metal 路径，保留原有 `SIZE` 与像素通道顺序。
+`MTL` 转换期间显式保留共享缓冲区的所有者。详见[架构](architecture.md#截图)。
+
 ## 未改动的上游行为
 
-- Metal 抓取仍只对 `com.hypergryph.arknights` 安装 hook（`ArknightsMetalCapture` 的白名单原文如此），
-  终末地不会走 `MTL` 命令；
 - 协议命令集合、握手、帧格式与上游一致（见 [protocol.md](protocol.md)）；
 - 监听仍用 `NWListener(using: .tcp, on: port)`，绑定所有网卡。
 

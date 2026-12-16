@@ -1,0 +1,67 @@
+--- a/Sources/MaaPlugin/Core/MaaTools.swift
++++ b/Sources/MaaPlugin/Core/MaaTools.swift
+@@ -132,6 +132,10 @@
+
+             for try await payload in readPayload(from: connection) {
+                 switch payload.prefix(4) {
++                case Data("UKIT".utf8), Data("SCK_".utf8), Data("CGL_".utf8), Data("METL".utf8):
++                    let mode = String(decoding: payload.prefix(4), as: UTF8.self)
++                    let data = await screenshot(mode) ?? Data()
++                    try await connection.send(content: data.count.u32Bytes + data)
+                 case screencapMagic:
+                     try await screencap(to: connection)
+                 case sizeMagic:
+@@ -226,13 +230,14 @@
+         }
+     }
+
+-    private func screenshot() async -> Data? {
+-        if Bundle.main.bundleIdentifier == "com.hypergryph.endfield",
++    private func screenshot(_ mode: String = "SCRN") async -> Data? {
++        if mode == "METL" { return await metalScreenshot() }
++        if mode == "SCRN", Bundle.main.bundleIdentifier == "com.hypergryph.endfield",
+            ArknightsMetalCapture.installation == true {
+             if let data = await metalScreenshot() { return data }
+             MaaPluginDebug.log("capture: falling back to window capture")
+         }
+-        guard let image = await AKInterface.shared?.windowImage() else {
++        guard let image = await AKInterface.shared?.windowImage(mode) else {
+             logger.error("Failed to fetch CGImage")
+             return nil
+         }
+--- a/Sources/MaaPlugin/Shim/AKInterfaceShim.swift
++++ b/Sources/MaaPlugin/Shim/AKInterfaceShim.swift
+@@ -342,11 +342,11 @@
+         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+     }
+
+-    func windowImage() async -> CGImage? {
++    func windowImage(_ mode: String = "SCRN") async -> CGImage? {
+         // On macOS 27.3 both SCK and CG can successfully return only the
+         // Endfield window background. UIKit includes the game's Metal view
+         // and already excludes the macOS title bar.
+-        if let renderer = gameRenderer, let window = keyWindow, !window.bounds.isEmpty {
++        if (mode == "SCRN" || mode == "UKIT"), let renderer = gameRenderer, let window = keyWindow, !window.bounds.isEmpty {
+             let start = CFAbsoluteTimeGetCurrent()
+             var complete = false
+             let image = renderer.image { context in
+@@ -360,9 +360,10 @@
+             }
+             MaaPluginDebug.log("capture: incomplete UIKit snapshot, trying window capture")
+         }
++        if mode == "UKIT" { return nil }
+         guard let geometry = geometry() else { return nil }
+
+-        if #available(macCatalyst 18.2, *), sckAvailable {
++        if #available(macCatalyst 18.2, *), sckAvailable, mode != "CGL_" {
+             let start = CFAbsoluteTimeGetCurrent()
+             if let image = try? await captureImage(geometry.id, content: geometry.content) {
+                 MaaPluginDebug.log(String(format: "capture: SCK %.0f ms -> %dx%d",
+@@ -373,6 +374,7 @@
+         }
+
+         let start = CFAbsoluteTimeGetCurrent()
++        if mode == "SCK_" { return nil }
+         let image = await Task.detached { [weak self] in self?.cgWindowImage(geometry) }.value ?? nil
+         if let image {
+             MaaPluginDebug.log(String(format: "capture: CG %.0f ms -> %dx%d",

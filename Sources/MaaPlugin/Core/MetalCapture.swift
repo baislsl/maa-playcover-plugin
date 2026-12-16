@@ -30,6 +30,7 @@ final class MetalCapture: Sendable {
 
 enum MetalCaptureError: Error {
     case disabled
+    case timedOut
     case outdated
     case unavailable
 }
@@ -121,9 +122,28 @@ final class MetalCaptureBufferPool: @unchecked Sendable {
     }
 }
 
+// The game can stop presenting while the window is hidden. The timeout also
+// covers an in-flight blit. Only the first completion may resume the caller.
+final class MetalCaptureRequest: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<MetalCapture, Error>?
+
+    init(_ continuation: CheckedContinuation<MetalCapture, Error>) {
+        self.continuation = continuation
+    }
+
+    func finish(_ result: Result<MetalCapture, Error>) {
+        lock.lock()
+        let pending = continuation
+        continuation = nil
+        lock.unlock()
+        pending?.resume(with: result)
+    }
+}
+
 final class MetalCaptureState: @unchecked Sendable {
     private var commandQueue: MTLCommandQueue?
-    private var continuation: UnsafeContinuation<MetalCapture, any Error>?
+    private var pending: MetalCaptureRequest?
 
     private let lock = os_unfair_lock_t.allocate(capacity: 1)
 
@@ -145,28 +165,27 @@ final class MetalCaptureState: @unchecked Sendable {
         os_unfair_lock_unlock(lock)
     }
 
-    func register(continuation: UnsafeContinuation<MetalCapture, any Error>) {
+    func register(_ request: MetalCaptureRequest) {
         os_unfair_lock_lock(lock)
-        let oldContinuation = self.continuation
-        self.continuation = continuation
+        let previous = pending
+        pending = request
         os_unfair_lock_unlock(lock)
-        oldContinuation?.resume(throwing: MetalCaptureError.outdated)
+        previous?.finish(.failure(MetalCaptureError.outdated))
+
+        DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(150)) { [self, weak request] in
+            guard let request else { return }
+            os_unfair_lock_lock(lock)
+            if pending === request { pending = nil }
+            os_unfair_lock_unlock(lock)
+            request.finish(.failure(MetalCaptureError.timedOut))
+        }
     }
 
-    func take() -> (MTLCommandQueue, UnsafeContinuation<MetalCapture, any Error>)? {
-        guard os_unfair_lock_trylock(lock) else {
-            return nil
-        }
-        guard let commandQueue else {
-            os_unfair_lock_unlock(lock)
-            return nil
-        }
-        guard let continuation else {
-            os_unfair_lock_unlock(lock)
-            return nil
-        }
-        self.continuation = nil
-        os_unfair_lock_unlock(lock)
-        return (commandQueue, continuation)
+    func take() -> (MTLCommandQueue, MetalCaptureRequest)? {
+        guard os_unfair_lock_trylock(lock) else { return nil }
+        defer { os_unfair_lock_unlock(lock) }
+        guard let commandQueue, let pending else { return nil }
+        self.pending = nil
+        return (commandQueue, pending)
     }
 }

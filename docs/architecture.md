@@ -40,8 +40,8 @@ Sources/MaaPlugin/
 ```
 握手（MAA\0 → OKAY）
   └─ 循环：读 2 字节长度 → 读 payload → 按前 4 字节 magic 分发
-        SCRN  → await AKInterface.windowImage() → 绘制到 SIZE 缓冲 → 回 u32 长度 + RGBA
-        BGR   → 同上，转 RGB888 后回头部 + 数据
+        SCRN  → 可选 Metal 抓帧，失败或关闭时 await AKInterface.windowImage() → 绘制到 SIZE 缓冲 → 回 u32 长度 + RGBA
+        BGR   → 同上，转 BGR888 后回头部 + 数据
         TUCH  → PlayInput.touchQueue.async → Toucher.touchcam
         SIZE/VERN/BNDL/RECT → 立即回
         TERM  → 结束进程
@@ -51,7 +51,14 @@ Sources/MaaPlugin/
 
 ## 截图
 
-`MaaTools.screenshot()` 把 `AKInterface.windowImage()` 拿到的 `CGImage` 画进
+国服终末地显式设置 `MAATOOLS_METAL=1` 后，`SCRN` 等待下一个符合条件的 drawable。
+除普通的 `present`，终末地还使用 `presentAfterMinimumDuration:`，两者均保留原有调用和参数。
+GPU 将单采样、允许读回的 BGRA8 纹理复制到共享缓冲区，vImage 将其转换为 RGBA。
+若 hook 未安装、尺寸与 `SIZE` 不一致、读回失败或 150 ms 内没有完成，则继续使用下方截图路径。
+超时覆盖等待 drawable 及 GPU 复制，不限制后续窗口截图的耗时。多个客户端同时请求时，
+新请求替换仍在等待 drawable 的旧请求，旧请求可回退。独立 `MTL` 命令失败时仍返回三个零值。
+
+默认路径中，`MaaTools.screenshot()` 把 `AKInterface.windowImage()` 拿到的 `CGImage` 画进
 `width × height × 4` 的缓冲区（`width/height` 就是上报给客户端的 `SIZE`），再整体发送。
 
 `windowImage()` 的取图顺序：
@@ -98,7 +105,7 @@ SCK 和 CG 路径每帧重新解析窗口 id、frame 和内容区，窗口移动
 | --- | --- | --- |
 | `MAATOOLS_ENABLE` | `true` | 是否启动服务 |
 | `MAATOOLS_PORT` | `1717` | 监听端口 |
-| `MAATOOLS_METAL` | `false` | 是否安装 Metal hook |
+| `MAATOOLS_METAL` | `false` | 是否安装 Metal hook，国服终末地同时用于 `SCRN` |
 | `MAATOOLS_DEBUG` | 关闭 | 是否写调试日志 |
 
 唯一从文件读取的是 PlayCover 自己拥有的 `windowWidth`/`windowHeight`

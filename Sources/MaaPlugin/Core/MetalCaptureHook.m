@@ -8,6 +8,9 @@ typedef void (*PTMetalCommitIMP)(id, SEL);
 typedef id (*PTMetalNextDrawableIMP)(id, SEL);
 typedef void (*PTMetalDrawablePresentIMP)(id, SEL);
 
+typedef void (*PTMetalTimedPresentIMP)(id, SEL, CFTimeInterval);
+static PTMetalTimedPresentIMP PTOriginalAfterDuration;
+
 static PTMetalCommitIMP PTOriginalCommit;
 static PTMetalNextDrawableIMP PTOriginalNextDrawable;
 static PTMetalDrawablePresentIMP PTOriginalDrawablePresent;
@@ -64,6 +67,11 @@ static void PTMetalDrawablePresent(id drawable, SEL selector) {
     }
 }
 
+static void PTMetalPresentAfterDuration(id drawable, SEL selector, CFTimeInterval duration) {
+    PTPresentCallback(drawable);
+    PTOriginalAfterDuration(drawable, selector, duration);
+}
+
 #pragma mark - Hook Installers
 
 static IMP PTFindImplementation(Class targetClass, SEL selector,
@@ -96,6 +104,17 @@ static void PTInstallDrawablePresentHook(Class drawableClass) {
         PTOriginalDrawablePresent = (PTMetalDrawablePresentIMP)original;
         class_replaceMethod(drawableClass, presentSelector,
                             (IMP)PTMetalDrawablePresent, "v16@0:8");
+        // Endfield switches to timed presentation after startup. Preserve
+        // the renderer's requested duration when forwarding the call.
+        if ([NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.hypergryph.endfield"]) {
+            SEL timed = sel_registerName("presentAfterMinimumDuration:");
+            IMP timedIMP = PTFindImplementation(drawableClass, timed, "v24@0:8d16");
+            if (timedIMP != NULL) {
+                PTOriginalAfterDuration = (PTMetalTimedPresentIMP)timedIMP;
+                class_replaceMethod(drawableClass, timed,
+                                    (IMP)PTMetalPresentAfterDuration, "v24@0:8d16");
+            }
+        }
         PTDrawableHookInstalled = YES;
 
         // Discovery is complete, recover the original nextDrawable IMP.

@@ -88,8 +88,6 @@ final class PlaySettings {
         return CGSize(width: width, height: height)
     }()
 
-    /// Metal drawable capture switch, off unless `MAATOOLS_METAL=1`. Note that
-    /// `ArknightsMetalCapture` only installs hooks for the bundle identifiers
-    /// listed there, which is Arknights only in the vendored revision.
+    /// Opt in to drawable capture on Arknights and Endfield with MAATOOLS_METAL=1.
     lazy var enableMetalCapture: Bool = Self.environmentBool("MAATOOLS_METAL") ?? false
 }

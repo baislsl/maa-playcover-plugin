@@ -6,7 +6,8 @@ private let logger = Logger(subsystem: "PlayTools", category: "MetalCapture")
 
 final class ArknightsMetalCapture {
     private static let bundleIdentifiers = [
-        "com.hypergryph.arknights"
+        "com.hypergryph.arknights",
+        "com.hypergryph.endfield"
     ]
 
     private let state = MetalCaptureState()
@@ -22,8 +23,8 @@ final class ArknightsMetalCapture {
         case false: throw MetalCaptureError.unavailable
         case true: break
         }
-        return try await withUnsafeThrowingContinuation { continuation in
-            state.register(continuation: continuation)
+        return try await withCheckedThrowingContinuation { continuation in
+            state.register(MetalCaptureRequest(continuation))
         }
     }
 
@@ -74,7 +75,7 @@ final class ArknightsMetalCapture {
               texture.sampleCount == 1,
               !drawable.layer.framebufferOnly else { return }
 
-        guard let (commandQueue, continuation) = state.take() else {
+        guard let (commandQueue, request) = state.take() else {
             return
         }
 
@@ -87,7 +88,7 @@ final class ArknightsMetalCapture {
               let commandBuffer = commandQueue.makeCommandBuffer(),
               let encoder = commandBuffer.makeBlitCommandEncoder()
         else {
-            continuation.resume(throwing: MetalCaptureError.unavailable)
+            request.finish(.failure(MetalCaptureError.unavailable))
             return
         }
 
@@ -106,15 +107,16 @@ final class ArknightsMetalCapture {
 
         commandBuffer.addCompletedHandler { commandBuffer in
             if let error = commandBuffer.error {
-                continuation.resume(throwing: error)
+                request.finish(.failure(error))
                 return
             }
 
             guard commandBuffer.status == .completed else {
-                fatalError("Metal blit incomplete without any error")
+                request.finish(.failure(MetalCaptureError.unavailable))
+                return
             }
 
-            continuation.resume(returning: .init(width: width, height: height, buffer: buffer))
+            request.finish(.success(.init(width: width, height: height, buffer: buffer)))
         }
         commandBuffer.commit()
     }
